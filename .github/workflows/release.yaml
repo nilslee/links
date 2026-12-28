@@ -1,0 +1,64 @@
+# Release on every merge to main (and by hand with a bump). The logic is ci/release of the
+# platform repo, from a checkout of its signed branch "deployed", verified before it runs.
+name: release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: patch, minor or major
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+concurrency: release
+permissions:
+  contents: write    # ci/release pushes the tag v<version>
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Token for homelab-deploy (read)
+        id: platform-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.RELEASE_BOT_APP_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          repositories: homelab-deploy
+          permission-contents: read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          fetch-depth: 0             # the version comes from the git tags
+          persist-credentials: false # no token in app/.git, the build context
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/homelab-deploy
+          ref: deployed
+          path: .platform
+          token: ${{ steps.platform-token.outputs.token }}
+          persist-credentials: false
+      - name: Verify the gate signature on deployed
+        env:
+          GATE_PUBLIC_KEY: ${{ vars.GATE_PUBLIC_KEY }}
+          GATE_FPR: ${{ vars.GATE_SIGNING_KEY_FPR }}
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$RUNNER_TEMP/gate-gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$GATE_PUBLIC_KEY" | gpg --batch --quiet --import
+          raw=$(git -C .platform verify-commit --raw HEAD 2>&1) || { echo "::error::.platform is not signed by the gate key"; exit 1; }
+          fpr=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $3 }' <<< "$raw")
+          [ "$fpr" = "$GATE_FPR" ] || { echo "::error::.platform: VALIDSIG '$fpr' is not the gate key"; exit 1; }
+          echo "deployed $(git -C .platform rev-parse HEAD): good signature by $GATE_FPR"
+      - uses: ./.platform/ci/release
+        with:
+          app: links
+          bump: ${{ inputs.bump || 'patch' }}
+          zot-push-password: ${{ secrets.ZOT_PUSH_PASSWORD }}
+          zot-read-password: ${{ secrets.ZOT_READ_PASSWORD }}
+          release-bot-app-id: ${{ vars.RELEASE_BOT_APP_ID }}
+          release-bot-private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}

@@ -1,0 +1,55 @@
+# Checks on every PR. Publishes nothing. The logic is ci/pr of the platform repo, from a
+# checkout of its signed branch "deployed", verified before it runs.
+name: pr
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    # A PR from a fork gets no secrets: skip it.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Token for homelab-deploy (read)
+        id: platform-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.RELEASE_BOT_APP_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          repositories: homelab-deploy
+          permission-contents: read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          persist-credentials: false # no token in app/.git, the build context
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/homelab-deploy
+          ref: deployed
+          path: .platform
+          token: ${{ steps.platform-token.outputs.token }}
+          persist-credentials: false
+      - name: Verify the gate signature on deployed
+        env:
+          GATE_PUBLIC_KEY: ${{ vars.GATE_PUBLIC_KEY }}
+          GATE_FPR: ${{ vars.GATE_SIGNING_KEY_FPR }}
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$RUNNER_TEMP/gate-gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$GATE_PUBLIC_KEY" | gpg --batch --quiet --import
+          raw=$(git -C .platform verify-commit --raw HEAD 2>&1) || { echo "::error::.platform is not signed by the gate key"; exit 1; }
+          fpr=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $3 }' <<< "$raw")
+          [ "$fpr" = "$GATE_FPR" ] || { echo "::error::.platform: VALIDSIG '$fpr' is not the gate key"; exit 1; }
+          echo "deployed $(git -C .platform rev-parse HEAD): good signature by $GATE_FPR"
+      - name: Files present (gofmt, go vet and go test run in the Docker build of ci/pr)
+        working-directory: app
+        run: test -s score.yaml && test -s go.mod && test -s Dockerfile
+      - uses: ./.platform/ci/pr
+        with:
+          app: links
+          zot-read-password: ${{ secrets.ZOT_READ_PASSWORD }}

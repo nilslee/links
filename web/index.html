@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>links</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
+  h1 { font-size: 1.4rem; margin-bottom: .2rem; }
+  .sub { color: #59636e; margin-top: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #d1d9e0; vertical-align: top; }
+  td.url { word-break: break-all; }
+  .msg { background: #dafbe1; padding: .4rem .6rem; border-radius: 4px; }
+  .err { background: #ffebe9; padding: .4rem .6rem; border-radius: 4px; }
+  form.add { display: grid; grid-template-columns: 8rem 1fr; gap: .4rem .6rem; max-width: 36rem; }
+  input { font: inherit; padding: .2rem .4rem; }
+  form.inline { display: inline; }
+  footer { color: #59636e; font-size: .85rem; margin-top: 2rem; }
+</style>
+</head>
+<body>
+<h1>links</h1>
+<p class="sub">Short links. Open <code>/&lt;slug&gt;</code> to follow one.</p>
+{{with .Message}}<p class="msg">{{.}}</p>{{end}}
+{{with .Error}}<p class="err">{{.}}</p>{{end}}
+<table>
+  <thead><tr><th>Slug</th><th>URL</th><th>Note</th><th></th></tr></thead>
+  <tbody>
+  {{range .Links}}
+    <tr>
+      <td><a href="/{{.Slug}}">{{$.BaseURL}}/{{.Slug}}</a></td>
+      <td class="url">{{.URL}}</td>
+      <td>{{.Note}}</td>
+      <td>
+        <form class="inline" method="post" action="/links/{{.Slug}}/delete">
+          <input type="password" name="token" placeholder="admin token" size="10" required>
+          <button type="submit">Delete</button>
+        </form>
+      </td>
+    </tr>
+  {{else}}
+    <tr><td colspan="4">No links yet.</td></tr>
+  {{end}}
+  </tbody>
+</table>
+<h2>Add a link</h2>
+<form class="add" method="post" action="/links">
+  <label for="slug">Slug</label><input id="slug" name="slug" pattern="[a-z0-9][a-z0-9\-]{0,62}" required>
+  <label for="url">URL</label><input id="url" name="url" type="url" required>
+  <label for="note">Note</label><input id="note" name="note" maxlength="200">
+  <label for="token">Admin token</label><input id="token" name="token" type="password" required>
+  <span></span><button type="submit">Add</button>
+</form>
+<footer>links · JSON at <a href="/api/links">/api/links</a></footer>
+</body>
+</html>

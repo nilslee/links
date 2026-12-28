@@ -1,0 +1,35 @@
+# What links IS and NEEDS. Nothing here depends on the environment: the deploy repo sets
+# the real hostnames and URLs, and the secret store holds the admin token.
+apiVersion: score.dev/v1b1
+metadata:
+  name: links
+
+containers:
+  main:
+    image: .                       # release CI passes --image <registry>/apps/links@sha256:...
+    variables:
+      LOG_LEVEL: info
+      PUBLIC_BASE_URL: http://links.invalid
+      DATABASE_URL: ${resources.db.uri}
+      ADMIN_TOKEN: ${resources.admin.value}
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 64Mi }
+    livenessProbe:
+      httpGet: { path: /healthz, port: 8080 }
+    readinessProbe:
+      httpGet: { path: /readyz, port: 8080 }
+
+service:
+  ports:
+    web: { port: 80, targetPort: 8080 }
+
+resources:
+  db:                              # PostgresInstance links-db
+    type: postgres
+    params: { version: 17 }
+  admin:                           # AppSecret links-admin: the token for adding and deleting links
+    type: secret
+  route:                           # HTTPRoute links-route. The deploy repo sets the real host.
+    type: route
+    params: { host: links.invalid, path: /, port: 80 }
