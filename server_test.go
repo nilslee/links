@@ -116,6 +116,9 @@ func TestAddRedirectDelete(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "http://links.invalid/docs") {
 		t.Fatalf("index: got %d, body without the link", rec.Code)
 	}
+	if !strings.Contains(rec.Body.String(), "1 short links.") {
+		t.Fatal("index: no link count")
+	}
 
 	rec = do(h, "POST", "/links", url.Values{"slug": {"docs"}, "url": {"https://example.com/"}, "token": {"secret"}}, nil)
 	if rec.Code != http.StatusConflict {

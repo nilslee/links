@@ -21,7 +21,7 @@
 </head>
 <body>
 <h1>links</h1>
-<p class="sub">Short links. Open <code>/&lt;slug&gt;</code> to follow one.</p>
+<p class="sub">{{len .Links}} short links. Open <code>/&lt;slug&gt;</code> to follow one.</p>
 {{with .Message}}<p class="msg">{{.}}</p>{{end}}
 {{with .Error}}<p class="err">{{.}}</p>{{end}}
 <table>
