@@ -82,3 +82,5 @@ the platform repo, verify its signature and run the shared actions from it.
 
 This repo is public. It must not name internal hosts, addresses or secret store paths. CI
 checks this on every run.
+
+Final check of the app deployment build: release test on 29 Dec 2026.
